@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1024">
+<!-- Viewport dipaksa lebar 1024px supaya HP/tablet tetap merender layout
+     desktop (grid, ukuran dot, legend chart, dll) apa adanya, bukan versi
+     yang menyesuaikan layar kecil. Konsekuensinya: di layar sempit,
+     browser akan menampilkannya diperkecil (zoomed-out) dan pengguna
+     perlu pinch-zoom / geser untuk membaca detail. -->
+<title>Macro-Trending Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inconsolata:ital,wght@0,400;0,600;0,700;1,400&family=VT323&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --neon-green: #39FF14;
+    --neon-yellow: #CCFF00;
+    --neon-red: #FF3131;
+    --neon-cyan: #00FFFF;
+    --neon-pink: #FF10F0;
+    --neon-orange: #FF5F1F;
+    --bg-dark: #0a0a0a;
+    --bg-card: #0d1a0d;
+    --bg-panel: #0f1f0f;
+    --text-green: #39FF14;
+    --text-yellow: #CCFF00;
+    --text-red: #FF3131;
+    --text-cyan: #00FFFF;
+    --text-muted: #4a6b4a;
+    --border-green: #1a3a1a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg-dark);
+    color: var(--neon-green);
+    font-family: 'Inconsolata', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline effect */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0,0,0,0.15),
+      rgba(0,0,0,0.15) 1px,
+      transparent 1px,
+      transparent 2px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 12px 24px;
+    border-bottom: 2px solid var(--border-green);
+    background: linear-gradient(180deg, #0f1f0f 0%, #0a0a0a 100%);
+    flex-wrap: wrap;
+  }
+
+  .logo {
+    font-family: 'VT323', monospace;
+    font-size: clamp(24px, 4vw, 42px);
+    color: var(--neon-yellow);
+    text-shadow: 0 0 10px rgba(204, 255, 0, 0.5);
+    letter-spacing: 2px;
+  }
+
+  .logo span { color: var(--neon-green); }
+
+  .header-info {
+    display: flex;
+    gap: 30px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .header-item {
+    font-size: clamp(10px, 1.2vw, 13px);
+    letter-spacing: 1px;
+  }
+
+  .header-item .label { color: var(--text-muted); }
+  .header-item .value { color: var(--neon-cyan); font-weight: 700; }
+  .header-item .value.red { color: var(--neon-red); }
+
+  /* Main Grid */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    min-height: calc(100vh - 70px);
+  }
+
+  @media (max-width: 1024px) {
+    .main-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* News Feed Section */
+  .news-section {
+    border-right: 2px solid var(--border-green);
+    overflow-y: auto;
+    overflow-x: hidden;
+    max-height: calc(100vh - 70px);
+    padding: 0;
+    min-width: 0;
+  }
+
+  .news-header {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border-green);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(57, 255, 20, 0.03);
+  }
+
+  .news-header h2 {
+    font-family: 'VT323', monospace;
+    font-size: 18px;
+    color: var(--neon-yellow);
+    letter-spacing: 2px;
+  }
+
+  .news-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    background: rgba(57, 255, 20, 0.1);
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border-green);
+  }
+
+  .news-list {
+    padding: 0;
+  }
+
+  .news-item {
+    padding: 14px 20px;
+    border-bottom: 1px solid rgba(57, 255, 20, 0.08);
+    transition: all 0.3s ease;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .news-item:hover {
+    background: rgba(57, 255, 20, 0.05);
+    border-left: 3px solid var(--neon-green);
+    padding-left: 17px;
+  }
+
+  .news-item::before {
+    content: '>';
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--neon-green);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .news-item:hover::before { opacity: 1; }
+
+  .news-meta {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+
+  .news-date {
+    font-size: 11px;
+    color: var(--neon-cyan);
+    font-weight: 600;
+  }
+
+  .news-source {
+    font-size: 10px;
+    color: var(--neon-yellow);
+    background: rgba(204, 255, 0, 0.1);
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(204, 255, 0, 0.3);
+    letter-spacing: 1px;
+  }
+
+  .news-title {
+    font-size: 12px;
+    line-height: 1.6;
+    color: #a0d0a0;
+    font-weight: 400;
+  }
+
+  .news-title strong {
+    color: var(--neon-green);
+    font-weight: 700;
+  }
+
+  /* Right Panel */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    max-height: calc(100vh - 70px);
+    min-width: 0;
+  }
+
+  /* Monitoring Categories */
+  .monitor-section {
+    position: relative;
+    padding: 16px 16px 55px;
+    border-bottom: 2px solid var(--border-green);
+    overflow-x: hidden;
+  }
+
+  .monitor-category {
+    margin-bottom: 14px;
+  }
+
+  .monitor-category-title {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    border-bottom: 1px dotted var(--border-green);
+    padding-bottom: 4px;
+  }
+
+  .monitor-item {
+    display: flex;
+    align-items: center;
+    padding: 3px 0;
+    font-size: 11px;
+    min-width: 0;
+  }
+
+  .monitor-item-name {
+    color: #8abf8a;
+    font-size: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: 6px;
+  }
+
+  .monitor-dots {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex: 0 0 50%;
+    gap: 0;
+  }
+
+  .monitor-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--border-green);
+    border: 1px solid var(--border-green);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .monitor-dot.active {
+    background: var(--neon-green);
+    box-shadow: 0 0 4px var(--neon-green);
+    border-color: var(--neon-green);
+  }
+
+  .monitor-dot.active-red {
+    background: var(--neon-red);
+    box-shadow: 0 0 4px var(--neon-red);
+    border-color: var(--neon-red);
+  }
+
+  .monitor-dot.active-yellow {
+    background: var(--neon-yellow);
+    box-shadow: 0 0 4px var(--neon-yellow);
+    border-color: var(--neon-yellow);
+  }
+
+  .monitor-dot.active-cyan {
+    background: var(--neon-cyan);
+    box-shadow: 0 0 4px var(--neon-cyan);
+    border-color: var(--neon-cyan);
+  }
+
+  /* 4 "lampu" tema terpilih berkedip gantian (efek menyebar), dot yang lagi
+     redup diberi jeda animasi beda-beda per baris lewat --blink-delay */
+  @keyframes hotIndicatorBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.15; }
+  }
+  .hot-indicator .monitor-dot.active,
+  .hot-indicator .monitor-dot.active-red,
+  .hot-indicator .monitor-dot.active-yellow,
+  .hot-indicator .monitor-dot.active-cyan {
+    animation: hotIndicatorBlink 1.6s ease-in-out infinite;
+    animation-delay: var(--blink-delay, 0s);
+  }
+
+  /* Google Trends Widget (from uploaded file) */
+  .trends-widget {
+    position: relative;
+    padding: 12px 12px 55px;
+    background: var(--bg-dark);
+    overflow-x: hidden;
+  }
+
+
+  /* Chart sections */
+  .chart-section {
+    margin-top: 8px;
+  }
+
+  .chart-pill {
+    display: inline-block;
+    background: none;
+    border: none;
+    color: var(--neon-green);
+    text-shadow: 0 0 6px rgba(57, 255, 20, 0.6);
+    font-weight: 600;
+    font-size: 7px;
+    padding: 3px 9px;
+    margin-bottom: 6px;
+  }
+
+  .chart-body {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  .chart-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 180px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Titik ujung garis "inflation" berkedip -- skenario melebihi ambang batas */
+  .threshold-pulse {
+    position: absolute;
+    width: 10px; height: 10px;
+    margin-left: -5px; margin-top: -5px;
+    border-radius: 50%;
+    background: var(--pulse-color, var(--neon-red));
+    box-shadow: 0 0 6px var(--pulse-color, var(--neon-red));
+    pointer-events: none;
+    z-index: 3;
+  }
+  .threshold-pulse::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid var(--pulse-color, var(--neon-red));
+    animation: thresholdPulseRing 1.2s ease-out infinite;
+  }
+  @keyframes thresholdPulseRing {
+    0% { transform: scale(0.5); opacity: 1; }
+    100% { transform: scale(2.6); opacity: 0; }
+  }
+
+  .chart-legend {
+    width: 130px;
+    flex-shrink: 0;
+    padding-left: 8px;
+    border-left: 2px solid #ccc;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+  }
+
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 9px;
+    color: #8abf8a;
+    line-height: 1.3;
+  }
+
+  .legend-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-val { font-weight: 700; color: var(--neon-green); }
+
+  /* Tombol pojok kanan-bawah ruang kosong buat perbesar blok (55px / font 28px) */
+  .block-expand-btn {
+    position: absolute;
+    bottom: 8px; right: 8px;
+    width: 55px; height: 55px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'VT323', monospace;
+    font-size: 28px; line-height: 1;
+    color: var(--neon-green);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-shadow: 0 0 10px rgba(57, 255, 20, 0.6);
+    z-index: 5;
+  }
+  .block-expand-btn:active { transform: scale(0.95); }
+
+  /* Popup 70% halaman, melayang di tengah, isinya block yang dipindah ke sini */
+  .expand-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 500;
+  }
+  .expand-overlay.open { display: flex; }
+  .expand-modal {
+    width: 92vw; height: 85vh;
+    background: var(--bg-dark);
+    border: 2px solid var(--neon-green);
+    border-radius: 12px;
+    box-shadow: 0 0 30px rgba(57, 255, 20, 0.35);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .expand-modal-head {
+    display: flex; justify-content: flex-end;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--border-green);
+    flex-shrink: 0;
+  }
+  .expand-close-btn {
+    background: none; border: none;
+    color: var(--neon-green);
+    font-size: 30px; line-height: 1;
+    cursor: pointer;
+  }
+  .expand-modal-body {
+    flex: 1; overflow-y: auto; padding: 6px;
+  }
+  .expand-modal-body .monitor-section,
+  .expand-modal-body .trends-widget {
+    border-bottom: none;
+  }
+  .expand-modal-body .block-expand-btn { display: none; }
+
+  /* Perbesar teks & elemen saat tampil di popup (bukan versi kecil di kolom) */
+  .expand-modal-body .monitor-category { margin-bottom: 26px; }
+  .expand-modal-body .monitor-category-title {
+    font-size: 18px; letter-spacing: 3px; margin-bottom: 12px; padding-bottom: 8px;
+  }
+  .expand-modal-body .monitor-item { padding: 7px 0; }
+  .expand-modal-body .monitor-item-name { font-size: 16px; }
+  .expand-modal-body .monitor-dots { gap: 0; }
+  .expand-modal-body .monitor-dot { width: 13px; height: 13px; }
+
+  .expand-modal-body .chart-section { margin-top: 20px; }
+  .expand-modal-body .chart-pill { font-size: 13px; padding: 6px 16px; }
+  .expand-modal-body .chart-wrap { height: 340px; }
+  .expand-modal-body .chart-legend { width: 220px; padding-left: 16px; gap: 10px; }
+  .expand-modal-body .legend-row { font-size: 15px; gap: 8px; }
+  .expand-modal-body .legend-dot { width: 12px; height: 12px; }
+
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-dark); }
+  ::-webkit-scrollbar-thumb { background: var(--border-green); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--neon-green); }
+
+  /* Animations */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .pulse { animation: pulse 2s infinite; }
+
+  @keyframes glow {
+    0%, 100% { text-shadow: 0 0 5px var(--neon-green); }
+    50% { text-shadow: 0 0 15px var(--neon-green), 0 0 25px var(--neon-green); }
+  }
+
+  .glow { animation: glow 2s infinite; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .main-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* Phone-width tightening: keep the 50/50 side-by-side layout, but stop
+     content from squishing/overflowing inside each half */
+  @media (max-width: 600px) {
+    .header { padding: 10px 12px; gap: 10px 16px; }
+    .header-info { gap: 14px; }
+
+    .news-header { padding: 10px 12px; }
+    .news-header h2 { font-size: 15px; }
+    .news-item { padding: 10px 12px; }
+    .news-meta { gap: 6px; }
+    .news-date { font-size: 10px; }
+    .news-source { font-size: 9px; padding: 1px 5px; }
+    .news-title { font-size: 11px; line-height: 1.5; }
+
+    .monitor-section { padding: 10px 12px 55px; }
+    .monitor-category { margin-bottom: 10px; }
+    .monitor-category-title { font-size: 9px; letter-spacing: 1px; margin-bottom: 4px; }
+    .monitor-item {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      padding: 4px 0;
+    }
+    .monitor-item-name { font-size: 9px; }
+    .monitor-dots { align-self: flex-end; justify-content: space-between; width: 50%; gap: 0; }
+    .monitor-dot { width: 6px; height: 6px; }
+
+    .trends-widget { padding: 8px 8px 55px; }
+    .chart-pill { font-size: 6.5px; padding: 2px 7px; }
+    .chart-body { flex-direction: column; }
+    .chart-wrap { height: 150px; }
+    .chart-legend {
+      width: 100%; border-left: none; border-top: 2px solid #ccc;
+      padding-left: 0; padding-top: 6px; flex-direction: row; flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 6px 12px;
+    }
+    .legend-row { font-size: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo"><span>&gt;.</span> macro-trending</div>
+  <div class="header-info">
+    <div class="header-item">
+      <span class="label">last updated : </span>
+      <span class="value" id="lastUpdated">20.00 wib</span>
+    </div>
+    <div class="header-item">
+      <span class="label">ekstreme signal : </span>
+      <span class="value red glow" id="extremeSignal">2</span>
+    </div>
+    <div class="header-item">
+      <span class="label">filtered news [24 h] : </span>
+      <span class="value" id="filteredNews">154</span>
+    </div>
+  </div>
+</header>
+
+<!-- Main Grid -->
+<div class="main-grid">
+
+  <!-- News Feed -->
+  <section class="news-section">
+    <div class="news-header">
+      <h2>&gt; LIVE NEWS FEED</h2>
+      <span class="news-count">24H AGGREGATION</span>
+    </div>
+    <div class="news-list" id="newsList">
+      <!-- News items will be inserted by JS -->
+    </div>
+  </section>
+
+  <!-- Right Panel -->
+  <aside class="right-panel">
+
+    <!-- Monitoring Categories -->
+    <div class="monitor-section" id="monitorBlock">
+      <button class="block-expand-btn" id="monitorExpandBtn" aria-label="Perbesar tampilan indikator tema">&rsaquo;.</button>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Kebijakan Moneter</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">The Fed - Hawkish</span>
+          <div class="monitor-dots" data-dots="15" data-active="8" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">The Fed - Dovish</span>
+          <div class="monitor-dots" data-dots="15" data-active="3" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">The Fed - Operasional</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Bank of Japan / BOJ</span>
+          <div class="monitor-dots" data-dots="15" data-active="4" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">European Central Bank / ECB</span>
+          <div class="monitor-dots" data-dots="15" data-active="6" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">PBOC & Kebijakan Moneter China</span>
+          <div class="monitor-dots" data-dots="15" data-active="7" data-color="red"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Data & Kondisi Makro</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">US Economic Data</span>
+          <div class="monitor-dots" data-dots="15" data-active="9" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">US Debt & Fiscal Rollover</span>
+          <div class="monitor-dots" data-dots="15" data-active="10" data-color="red"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Global Growth & Recession Risk</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="yellow"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Pasar & Likuiditas Global</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Currency Markets & DXY</span>
+          <div class="monitor-dots" data-dots="15" data-active="7" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Liquidity & Financial Conditions</span>
+          <div class="monitor-dots" data-dots="15" data-active="4" data-color="green"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Geopolitik & Konflik</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">US Politics & Policy</span>
+          <div class="monitor-dots" data-dots="15" data-active="6" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">International Politics</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Iran Lebanon Israel US War</span>
+          <div class="monitor-dots" data-dots="15" data-active="11" data-color="red"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Russia Ukraine NATO War</span>
+          <div class="monitor-dots" data-dots="15" data-active="8" data-color="red"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Taiwan China USA Japan Tension</span>
+          <div class="monitor-dots" data-dots="15" data-active="7" data-color="yellow"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Trade War & Tariffs</span>
+          <div class="monitor-dots" data-dots="15" data-active="6" data-color="yellow"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Terrorism & Security</span>
+          <div class="monitor-dots" data-dots="15" data-active="3" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Shipping & Supply Chain</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Komoditas & Energi</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Oil & Energy Trade</span>
+          <div class="monitor-dots" data-dots="15" data-active="6" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Gold, Silver & Precious Metals</span>
+          <div class="monitor-dots" data-dots="15" data-active="9" data-color="yellow"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Commodities, ETF & Equities</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Kripto & Aset Digital</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Bitcoin & Crypto Regulation</span>
+          <div class="monitor-dots" data-dots="15" data-active="7" data-color="green"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Teknologi & Rantai Pasok</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Artificial Intelligence / AI</span>
+          <div class="monitor-dots" data-dots="15" data-active="8" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Semiconductor & Chips</span>
+          <div class="monitor-dots" data-dots="15" data-active="6" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Rare Earth & Critical Minerals</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Quantum Technology</span>
+          <div class="monitor-dots" data-dots="15" data-active="4" data-color="green"></div>
+        </div>
+      </div>
+
+      <div class="monitor-category">
+        <div class="monitor-category-title">Risiko Sistemik Ekonomi & Non-Ekonomi</div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Private Credit Market</span>
+          <div class="monitor-dots" data-dots="15" data-active="5" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Healthcare & Pandemic Risk</span>
+          <div class="monitor-dots" data-dots="15" data-active="3" data-color="green"></div>
+        </div>
+        <div class="monitor-item">
+          <span class="monitor-item-name">Natural Disasters & Climate</span>
+          <div class="monitor-dots" data-dots="15" data-active="4" data-color="green"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Google Trends Analytic Widget -->
+    <div class="trends-widget" id="trendsBlock">
+      <button class="block-expand-btn" id="trendsExpandBtn" aria-label="Perbesar tampilan Google Trends">&rsaquo;.</button>
+      <div id="trendsSections"></div>
+    </div>
+
+  </aside>
+</div>
+
+<!-- Popup 70% halaman untuk blok tema / Google Trends yang diperbesar -->
+<div class="expand-overlay" id="expandOverlay">
+  <div class="expand-modal">
+    <div class="expand-modal-head">
+      <button class="expand-close-btn" id="expandCloseBtn">&times;</button>
+    </div>
+    <div class="expand-modal-body" id="expandModalBody"></div>
+  </div>
+</div>
+
+<script>
+// ===== NEWS DATA =====
+const newsData = [
+  {
+    date: "13Jul2026 20.45 wib",
+    source: "REUTERS",
+    title: "<strong>Bank Sentral AS (The Fed)</strong> kembali mempertahankan suku bunga acuan di kisaran 5,25%-5,50% dalam rapat FOMC terakhir. Gubernur Powell menyatakan bahwa inflasi masih terlalu tinggi untuk memangkas suku bunga, meskipun pasar telah mengantisipasi pelonggaran pada kuartal IV tahun ini."
+  },
+  {
+    date: "13Jul2026 19.30 wib",
+    source: "BLOOMBERG",
+    title: "Presiden <strong>Bank Sentral Eropa (ECB)</strong> Christine Lagarde memberikan sinyal kuat bahwa pemangkasan suku bunga pertama akan terjadi pada September 2026, menyusul data inflasi zona euro yang turun ke 2,1% dan perlambatan ekonomi di Jerman."
+  },
+  {
+    date: "13Jul2026 18.15 wib",
+    source: "KYODO NEWS",
+    title: "<strong>Bank of Japan (BoJ)</strong> menghabiskan dana sekitar 5 triliun yen untuk intervensi pasar valas pekan ini, namun yen masih bertahan di level terlemahnya terhadap dolar AS, yakni di atas 160,50, karena selisih suku bunga yang tetap lebar."
+  },
+  {
+    date: "13Jul2026 17.00 wib",
+    source: "BBC NEWS",
+    title: "Untuk pertama kalinya sejak awal 2023, <strong>Bank of England (BoE)</strong> memutuskan menurunkan suku bunga acuan sebesar 25 bps menyusut upah yang melandai dan sektor jasa yang mulai kontraksi di bulan Juni."
+  },
+  {
+    date: "13Jul2026 16.30 wib",
+    source: "XINHUA",
+    title: "<strong>Bank Rakyat China (PBOC)</strong> menurunkan Giro Wajib Minimum (RRR) sebesar 25 bps, melepas likuiditas setara 100 miliar dolar AS untuk mendorong pertumbuhan kredit di tengah krisis properti yang masih berlanjut."
+  },
+  {
+    date: "13Jul2026 15.45 wib",
+    source: "COINTELEGRAPH",
+    title: "Pasar kripto bergairah setelah adanya laporan arus masuk bersih <strong>ETF Bitcoin spot</strong> secara beruntun selama 12 hari. Analis memprediksi sentimen risiko kembali menguat meski regulasi di AS masih ketat."
+  },
+  {
+    date: "13Jul2026 14.20 wib",
+    source: "CNN BUSINESS",
+    title: "<strong>Dana Moneter Internasional (IMF)</strong> merevisi proyeksi pertumbuhan global menjadi 3,1% untuk 2026, namun secara khusus menyoroti utang pemerintah AS yang menembus 122% dari PDB dan berpotensi memicu krisis likuiditas global."
+  },
+  {
+    date: "13Jul2026 13.10 wib",
+    source: "THE WALL STREET JOURNAL",
+    title: "<strong>Australia dan China</strong> menandatangani kesepakatan perdagangan batu bara senilai A$15 miliar, meredakan kekhawatiran pasokan energi di kawasan Asia Pasifik."
+  },
+  {
+    date: "13Jul2026 12.00 wib",
+    source: "REUTERS",
+    title: "Harga <strong>emas dunia</strong> menembus US$2.520 per ons troy, tertinggi sepanjang masa, didorong permintaan aset aman di tengah ketidakpastian suku bunga global dan utang AS yang membengkak."
+  },
+  {
+    date: "13Jul2026 11.30 wib",
+    source: "BLOOMBERG",
+    title: "<strong>Indeks Dolar AS (DXY)</strong> menguat 0,45% ke level 105,80 setelah data klaim pengangguran mingguan menunjukkan penurunan yang lebih besar dari perkiraan, memperkuat ekspektasi hawkish The Fed."
+  },
+  {
+    date: "13Jul2026 10.15 wib",
+    source: "AL JAZEERA",
+    title: "Ketegangan militer di <strong>Selat Taiwan</strong> meningkat setelah China meluncurkan latihan militer berskala besar di sekitar pulau tersebut. AS mengecam tindakan tersebut dan mengirimkan kapal induk ke kawasan."
+  },
+  {
+    date: "13Jul2026 09.45 wib",
+    source: "FINANCIAL TIMES",
+    title: "<strong>Deutsche Bank</strong> memperingatkan risiko kredit perumahan komersial di Eropa bisa mencapai €200 miliar, menyusul penurunan harga properti perkantoran di kota-kota besar seperti Frankfurt dan London."
+  },
+  {
+    date: "13Jul2026 08.30 wib",
+    source: "CNBC",
+    title: "<strong>Nvidia</strong> melaporkan pendapatan kuartal Q2 2026 sebesar $28 miliar, melebihi ekspektasi analis. Permintaan chip AI terus melonjak, namun perusahaan menghadapi tantangan ekspor ke China."
+  },
+  {
+    date: "13Jul2026 07.20 wib",
+    source: "REUTERS",
+    title: "<strong>Minyak mentah Brent</strong> naik 1,2% ke $85,40 per barel setelah serangan drone ke fasilitas minyak di Timur Tengah memicu kekhawatiran gangguan pasokan global."
+  },
+  {
+    date: "13Jul2026 06.00 wib",
+    source: "THE ECONOMIST",
+    title: "Analis memprediksi <strong>resesi teknis</strong> di Jerman pada Q3 2026, dengan PDB kontraksi 0,3% karena sektor manufaktur yang lesu dan permintaan ekspor yang menurun."
+  },
+  {
+    date: "12Jul2026 23.45 wib",
+    source: "BLOOMBERG",
+    title: "<strong>Bitcoin</strong> berhasil menembus level $72.000 untuk pertama kalinya sejak Maret 2026, didorong oleh arus masuk institusional dan spekulasi tentang ETF Ethereum spot yang akan segera disetujui."
+  },
+  {
+    date: "12Jul2026 22.30 wib",
+    source: "WALL STREET JOURNAL",
+    title: "<strong>Apple</strong> mengumumkan investasi $50 miliar untuk ekspansi fasilitas produksi chip di Arizona, sebagai bagian dari strategi diversifikasi rantai pasok dari China."
+  },
+  {
+    date: "12Jul2026 21.15 wib",
+    source: "REUTERS",
+    title: "<strong>India</strong> meluncurkan program stimulus fiskal senilai $20 miliar untuk mendukung sektor pertanian dan manufaktur domestik, menyusul perlambatan pertumbuhan ekonomi kuartal terakhir."
+  },
+  {
+    date: "12Jul2026 20.00 wib",
+    source: "FINANCIAL TIMES",
+    title: "<strong>Swiss National Bank (SNB)</strong> mempertahankan suku bunga negatif di -0,25%, namun memberikan sinyal bahwa normalisasi kebijakan moneter bisa dimulai pada 2027."
+  },
+  {
+    date: "12Jul2026 18.45 wib",
+    source: "KYODO NEWS",
+    title: "Pemerintah <strong>Jepang</strong> mengumumkan paket subsidi energi senilai ¥3 triliun untuk mengurangi beban rumah tangga, menyusul lonjakan harga energi impor pasca-pelemahan yen."
+  },
+  {
+    date: "12Jul2026 17.30 wib",
+    source: "AL JAZEERA",
+    title: "Serangan <strong>Houthi</strong> terhadap kapal kargo di Laut Merah meningkat 40% dalam sepekan terakhir, memaksa perusahaan pelayaran besar mengalihkan rute ke Cape of Good Hope."
+  },
+  {
+    date: "12Jul2026 16.00 wib",
+    source: "CNBC",
+    title: "<strong>Tesla</strong> mengalami penurunan penjualan global 8% di Q2 2026, pertama kalinya dalam 5 tahun, karena persaingan ketat dari produsen EV China dan penurunan permintaan di Eropa."
+  },
+  {
+    date: "12Jul2026 14.30 wib",
+    source: "THE ECONOMIST",
+    title: "<strong>Uni Eropa</strong> mengenakan tarif tambahan 25% pada impor baja dan aluminium dari China, memperburuk perang dagang bilateral yang sudah tegang."
+  },
+  {
+    date: "12Jul2026 13.00 wib",
+    source: "REUTERS",
+    title: "<strong>Bank Indonesia (BI)</strong> mempertahankan suku bunga acuan di 6,25%, menyoroti risiko inflasi dari pelemahan rupiah dan harga pangan global yang volatil."
+  },
+  {
+    date: "12Jul2026 11.45 wib",
+    source: "BLOOMBERG",
+    title: "<strong>Saudi Aramco</strong> menandatangani kesepakatan investasi $15 miliar dengan perusahaan teknologi China untuk pengembangan teknologi karbon capture dan transisi energi."
+  }
+];
+
+// Render news
+function renderNews() {
+  const container = document.getElementById('newsList');
+  container.innerHTML = newsData.map(news => `
+    <div class="news-item">
+      <div class="news-meta">
+        <span class="news-date">${news.date}</span>
+        <span class="news-source">${news.source}</span>
+      </div>
+      <div class="news-title">${news.title}</div>
+    </div>
+  `).join('');
+}
+
+// Render monitoring dots
+function renderDots() {
+  document.querySelectorAll('.monitor-dots').forEach(container => {
+    const total = parseInt(container.dataset.dots);
+    const active = parseInt(container.dataset.active);
+    const color = container.dataset.color;
+    let html = '';
+    for (let i = 0; i < total; i++) {
+      const activeClass = i < active ? `active${color !== 'green' ? '-' + color : ''}` : '';
+      html += `<div class="monitor-dot ${activeClass}"></div>`;
+    }
+    container.innerHTML = html;
+  });
+}
+
+// ===== GOOGLE TRENDS WIDGET (from uploaded file) =====
+const KEYWORDS = ['inflation','rate hike','rate cut','gold','bitcoin'];
+const COLORS = {
+  inflation:'#4FC3E8', 'rate hike':'#EC63B0', 'rate cut':'#9E9D24',
+  gold:'#FFC947', bitcoin:'#FF7043'
+};
+
+function last7DayLabels(){
+  const days = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+  const today = new Date().getDay();
+  const arr = [];
+  for (let i=6;i>=0;i--) arr.push(days[(today-i+7)%7]);
+  return arr;
+}
+
+const SECTIONS = [
+  { id:'idx24', timeframe:'24h', title:'24h index',    pillColor:'#E0524F', kind:'index',    shortLabel:'24h' },
+  { id:'idx7d', timeframe:'7d',  title:'7d index',     pillColor:'#6CC24A', kind:'index',    shortLabel:'7d'  },
+  { id:'vel24', timeframe:'24h', title:'24h velocity', pillColor:'#F0A500', kind:'velocity', shortLabel:'24h' },
+  { id:'vel7d', timeframe:'7d',  title:'7d velocity',  pillColor:'#4A90D9', kind:'velocity', shortLabel:'7d'  }
+];
+
+// Label & jumlah titik per timeframe -- dipakai BARENG oleh section index
+// & velocity yang timeframe-nya sama, jadi 1x fetch data cukup utk 2 chart
+// (index-nya dipakai langsung, velocity-nya diturunkan darinya).
+// Catatan granularitas: SerpApi/Google Trends 'now 7-d' itu ADA, tapi
+// balikinnya per-jam (~168 titik), bukan rapi 7 titik harian -- begitu
+// juga 'now 1-d' balikin lebih granular dari 6 titik. Makanya titik di
+// sini (points:6 / points:7) adalah hasil BUCKET/rata-rata dari data
+// granular itu, bukan diminta langsung ke SerpApi apa adanya -- lihat
+// fetchTimeframeDataMock()/bucketAverage() di bawah & TrendsLiveAggregate.gs
+// utk versi backend-nya.
+const TIMEFRAMES = {
+  '24h': { points: 6, labels: ['00.00','04.00','08.00','12.00','16.00','20.00'] },
+  '7d':  { points: 7, labels: last7DayLabels() }
+};
+
+let charts = {};
+
+// ===== SUMBER DATA GOOGLE TRENDS =====
+// mode:'mock' -> data acak, TIDAK ada network call (dipakai sekarang)
+// mode:'live' -> fetch ke backend (GAS webhook / n8n) yang mem-proxy SerpApi
+// PENTING: jangan panggil api.serpapi.com langsung dari browser -- API key
+// bakal kebaca publik di source GitHub Pages. Backend yang pegang key &
+// yang manggil SerpApi; frontend cuma minta JSON sudah-jadi ke endpoint ini.
+const TRENDS_DATA_SOURCE = {
+  mode: 'live',
+  endpoint: 'https://script.google.com/macros/s/AKfycbwyuaF_eF_GQsBh5OWk_Nv4er3WvJFCJgwk4fgVFRsbQVhoENpInrQk6Jo0ovE-meyu/exec?key=HARIyanto9754*$'
+};
+
+// Kontrak JSON yang WAJIB dibalikin endpoint saat mode:'live':
+// {
+//   "labels": string[],                  // panjang == TIMEFRAMES[tf].points
+//                                        // (6 utk 24h, 7 utk 7d) -- backend
+//                                        // sudah nge-bucket, jadi selalu
+//                                        // PENUH di panggilan pertama
+//   "series": { "<keyword>": number[] }   // index Google Trends 0-100,
+//                                         // satu array per KEYWORDS, urutan &
+//                                         // panjang match dgn labels
+// }
+// Endpoint ini manggil SerpApi SEKALI (now 1-d / now 7-d), lalu backend
+// BUCKET/rata-ratakan hasilnya jadi 6/7 titik -- lihat TrendsLiveAggregate.gs.
+// Gak ada Google Sheet / polling terjadwal yang terlibat.
+async function fetchTimeframeData(timeframeKey){
+  const tf = TIMEFRAMES[timeframeKey];
+  return TRENDS_DATA_SOURCE.mode === 'live'
+    ? fetchTimeframeDataLive(timeframeKey, tf)
+    : fetchTimeframeDataMock(tf);
+}
+
+// Bucket (rata-ratakan) array nilai mentah jadi N kelompok berukuran sama
+// rata -- fungsi yang SAMA polanya dgn bucketAverage_() di
+// TrendsLiveAggregate.gs. Dipakai di sini supaya mock mode betulan
+// mensimulasikan "data granular -> di-rata-ratakan jadi 1 titik/hari",
+// bukan cuma generate N titik acak langsung.
+function bucketAverage(rawArr, numBuckets){
+  if (!rawArr.length) return new Array(numBuckets).fill(0);
+  const bucketSize = rawArr.length / numBuckets;
+  const out = [];
+  for (let b=0; b<numBuckets; b++){
+    const start = Math.floor(b*bucketSize);
+    const end = Math.max(Math.floor((b+1)*bucketSize), start+1);
+    const chunk = rawArr.slice(start, end);
+    const avg = chunk.reduce((a,c)=>a+c,0) / chunk.length;
+    out.push(Math.round(avg));
+  }
+  return out;
+}
+
+// Simulasi mock: generate data GRANULAR dulu (kayak yg beneran dibalikin
+// SerpApi -- puluhan titik per timeframe), baru di-bucket jadi tf.points.
+// Jadi walau masih data acak, ALUR-nya sudah persis sama dgn yang bakal
+// jalan pas live: granular -> bucketAverage() -> N titik per chart.
+const MOCK_RAW_POINTS_PER_BUCKET = 24;
+
+function fetchTimeframeDataMock(tf){
+  const series = {};
+  const totalRaw = tf.points * MOCK_RAW_POINTS_PER_BUCKET;
+  KEYWORDS.forEach((k, ki) => {
+    const base = 28 + Math.random()*42;
+    const amp  = 24 + Math.random()*20;
+    const rawArr = [];
+    for (let i=0;i<totalRaw;i++){
+      const t = i / MOCK_RAW_POINTS_PER_BUCKET; // 1 unit t = 1 bucket, biar gelombangnya tetap mulus per hari/per periode
+      const v = base + amp*Math.sin(t*0.95 + ki*1.35) + (Math.random()-0.5)*16;
+      rawArr.push(Math.max(3, Math.min(100, v)));
+    }
+    series[k] = bucketAverage(rawArr, tf.points);
+  });
+  return Promise.resolve({ labels: tf.labels, series });
+}
+
+// Endpoint 'live' di sini manggil backend (GAS) yang -- tiap diminta --
+// langsung panggil SerpApi SEKALI (now 1-d / now 7-d, sudah dapat semua
+// titik jam-nya sekaligus), lalu backend BUCKET/rata-ratakan jadi jumlah
+// titik yang kita mau (6 utk 24h, 7 utk 7d) sebelum dibalikin ke sini.
+// Lihat TrendsLiveAggregate.gs -- GAK PERLU Google Sheet / trigger polling,
+// stateless, dan chart langsung penuh di panggilan pertama (bukan nambah
+// 1 titik per waktu -- kalau butuh efek itu, pakai TrendsAccumulator.gs).
+async function fetchTimeframeDataLive(timeframeKey, tf){
+  const url = `${TRENDS_DATA_SOURCE.endpoint}&action=trendsHistory&timeframe=${encodeURIComponent(timeframeKey)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Trends fetch gagal (${timeframeKey}): HTTP ${res.status}`);
+  const data = await res.json();
+  if (data && data.error) throw new Error(`GAS/SerpApi error (${timeframeKey}): ${data.error}`);
+  if (!data || !data.series || !data.labels) throw new Error(`Respons trends (${timeframeKey}) tidak sesuai kontrak`);
+
+  // jaring pengaman: potong ke jumlah titik yg seharusnya, kalau-kalau
+  // backend kebetulan ngirim lebih/kurang dari itu
+  const maxPoints = tf.points;
+  if (data.labels.length > maxPoints) {
+    data.labels = data.labels.slice(-maxPoints);
+    Object.keys(data.series).forEach(k => { data.series[k] = data.series[k].slice(-maxPoints); });
+  }
+  return data;
+}
+
+// Velocity DITURUNKAN dari index (rate-of-change antar titik), bukan angka
+// acak independen -- begitu index asli (SerpApi) masuk, velocity otomatis
+// ikut nyata. Formula skala kasar (placeholder): |delta|/100*650 -- SILAKAN
+// GANTI kalau versi MSR/ICR sudah punya rumus "velocity" baku sendiri.
+function computeVelocity(indexArr){
+  const out = [];
+  for (let i=0;i<indexArr.length;i++){
+    if (i===0){ out.push(0); continue; }
+    const delta = Math.abs(indexArr[i] - indexArr[i-1]);
+    out.push(Math.round((delta/100)*650));
+  }
+  return out;
+}
+
+function buildChart(canvas, labels, series, kind){
+  const datasets = KEYWORDS.map(k => ({
+    label:k, data:series[k],
+    borderColor:COLORS[k], backgroundColor:COLORS[k],
+    borderWidth:2, tension:0.4, borderCapStyle:'round', borderJoinStyle:'round', cubicInterpolationMode:'monotone',
+    pointRadius:3, pointHoverRadius:4,
+    pointBackgroundColor:COLORS[k], pointBorderColor:'transparent', pointBorderWidth:0
+  }));
+  return new Chart(canvas.getContext('2d'), {
+    type:'line',
+    data:{ labels, datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{ duration:500 },
+      layout:{ padding:{ top:3 } },
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ display:false },
+        tooltip:{
+          backgroundColor:'#1c1c1e', titleColor:'#39FF14', bodyColor:'#39FF14',
+          titleFont:{family:'Inconsolata',size:12,weight:'700'}, bodyFont:{family:'Inconsolata',size:12},
+          padding:10, cornerRadius:8,
+          callbacks:{ label:(ctx)=> ` ${ctx.dataset.label}: ${ctx.parsed.y}${kind==='velocity'?'%':''}` }
+        }
+      },
+      scales:{
+        x:{ grid:{ display:false }, ticks:{ color:'#4a6b4a', font:{ family:'Inconsolata', size:7, style:'italic' } }, border:{ display:false } },
+        y: kind==='index'
+          ? { min:0, max:100, grid:{ display:false }, ticks:{ color:'#4a6b4a', stepSize:20, font:{ family:'Inconsolata', size:7, style:'italic' } }, border:{ display:false } }
+          : { min:0, suggestedMax:650, grid:{ display:false }, ticks:{ color:'#4a6b4a', stepSize:100, font:{ family:'Inconsolata', size:7, style:'italic' } }, border:{ display:false } }
+      }
+    }
+  });
+}
+
+function buildLegend(container, section, series){
+  container.innerHTML = KEYWORDS.map(k=>{
+    const val = series[k][series[k].length-1];
+    const suffix = section.kind==='velocity' ? '%' : '';
+    const unit = section.kind==='index' ? 'idx' : 'vel';
+    return `<div class="legend-row"><span class="legend-dot" style="background:${COLORS[k]}"></span><span>${k} ${section.shortLabel} ${unit} <span class="legend-val">${val}${suffix}</span></span></div>`;
+  }).join('');
+}
+
+function renderTrendsSection(section, labels, series){
+  const canvas = document.getElementById(`chart-${section.id}`);
+  if (charts[section.id]) charts[section.id].destroy();
+  charts[section.id] = buildChart(canvas, labels, series, section.kind);
+  buildLegend(document.getElementById(`legend-${section.id}`), section, series);
+  updateThresholdMarkers(section);
+}
+
+// ===== AMBANG BATAS EKSTREM (SILAKAN SESUAIKAN dgn kriteria MSR/ICR) =====
+// index    : skala native Google Trends 0-100
+// velocity : skala turunan hasil computeVelocity() dari index (rate-of-change)
+// Status EKSTREM murni berdasarkan level absolut titik TERAKHIR saat ini:
+//   lastValue >= level  -> ekstrem (lampu ON)
+//   lastValue <  level  -> tidak ekstrem (lampu OFF)
+// Dievaluasi ulang tiap kali data baru masuk, jadi begitu nilainya turun
+// di bawah level, lampu otomatis berhenti berkedip -- tidak ada "sisa
+// status" dari lonjakan sebelumnya yang tertinggal.
+const EXTREME_THRESHOLDS = {
+  index:    { level: 85 },
+  velocity: { level: 450 }
+};
+
+function isExtremePoint(kind, lastValue){
+  const cfg = EXTREME_THRESHOLDS[kind];
+  if (!cfg || lastValue == null) return false;
+  return lastValue >= cfg.level;
+}
+
+// Dicek per KEYWORD (bukan cuma "inflation") supaya siapa pun yang lonjak
+// ekstrem otomatis dapat lampu berkedip sendiri -- 1 marker per keyword
+// yang aktif, marker keyword yang sudah tidak ekstrem otomatis dihapus.
+function updateThresholdMarkers(section){
+  const chart = charts[section.id];
+  const canvas = document.getElementById(`chart-${section.id}`);
+  if (!chart || !canvas) return;
+  const wrap = canvas.closest('.chart-wrap');
+  if (!wrap) return;
+
+  const activeKeywords = new Set();
+
+  KEYWORDS.forEach((k, ki) => {
+    const dataArr = chart.data.datasets[ki] && chart.data.datasets[ki].data;
+    if (!dataArr || !dataArr.length) return;
+
+    const lastValue = dataArr[dataArr.length - 1];
+    const extreme = isExtremePoint(section.kind, lastValue);
+
+    const markerKey = `marker-${k}`;
+    let marker = wrap.querySelector(`[data-marker="${markerKey}"]`);
+
+    if (!extreme) {
+      if (marker) marker.remove();
+      return;
+    }
+
+    const meta = chart.getDatasetMeta(ki);
+    const point = meta && meta.data && meta.data[meta.data.length - 1];
+    if (!point) { if (marker) marker.remove(); return; }
+
+    activeKeywords.add(k);
+
+    if (!marker) {
+      marker = document.createElement('div');
+      marker.className = 'threshold-pulse';
+      marker.dataset.marker = markerKey;
+      marker.style.setProperty('--pulse-color', COLORS[k]);
+      wrap.appendChild(marker);
+    }
+    marker.title = `${k} ekstrem: ${lastValue}${section.kind==='velocity' ? '%' : ''}`;
+    marker.style.left = point.x + 'px';
+    marker.style.top = point.y + 'px';
+  });
+
+  // bersihkan marker keyword yang sudah tidak lagi ekstrem
+  wrap.querySelectorAll('.threshold-pulse').forEach(m => {
+    const kw = m.dataset.marker.replace('marker-', '');
+    if (!activeKeywords.has(kw)) m.remove();
+  });
+}
+
+function repositionAllThresholdMarkers(){
+  SECTIONS.forEach(updateThresholdMarkers);
+}
+
+// 1x fetch per timeframe dipakai bareng utk section index & velocity
+// pasangannya -- ini titik yang nanti diganti ke SerpApi (mode:'live').
+async function renderTimeframe(timeframeKey){
+  let data;
+  try {
+    data = await fetchTimeframeData(timeframeKey);
+  } catch (err) {
+    console.error('Gagal ambil data Google Trends', timeframeKey, err);
+    // DEBUG: tampilkan pesan error langsung di kotak chart yg kosong,
+    // supaya kelihatan di HP tanpa perlu buka Console browser.
+    SECTIONS.filter(s => s.timeframe === timeframeKey).forEach(section => {
+      const canvas = document.getElementById(`chart-${section.id}`);
+      const wrap = canvas && canvas.closest('.chart-wrap');
+      if (wrap) {
+        wrap.innerHTML = `<div style="color:#FF3131;font-size:9px;padding:6px;line-height:1.4;font-family:monospace;word-break:break-word;">${(err && err.message) || err}</div>`;
+      }
+    });
+    return; // section terkait dibiarkan render terakhir yg berhasil / kosong
+  }
+  const { labels, series } = data;
+  const velocitySeries = {};
+  KEYWORDS.forEach(k => { velocitySeries[k] = computeVelocity(series[k]); });
+
+  SECTIONS.filter(s => s.timeframe === timeframeKey).forEach(section => {
+    const seriesForKind = section.kind === 'index' ? series : velocitySeries;
+    renderTrendsSection(section, labels, seriesForKind);
+  });
+}
+
+async function initTrends(){
+  const main = document.getElementById('trendsSections');
+  SECTIONS.forEach(section=>{
+    const panel = document.createElement('div');
+    panel.className = 'chart-section';
+    panel.innerHTML = `
+      <div class="chart-pill">${section.title}</div>
+      <div class="chart-body">
+        <div class="chart-wrap"><canvas id="chart-${section.id}"></canvas></div>
+        <div class="chart-legend" style="--line-color:${section.pillColor}" id="legend-${section.id}"></div>
+      </div>
+    `;
+    main.appendChild(panel);
+  });
+
+  for (const timeframeKey of Object.keys(TIMEFRAMES)) {
+    await renderTimeframe(timeframeKey);
+  }
+}
+
+// Update time
+function updateTime() {
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  document.getElementById('lastUpdated').textContent = `${hours}.${minutes} wib`;
+}
+
+// Initialize
+renderNews();
+renderDots();
+initTrends();
+updateTime();
+setInterval(updateTime, 60000);
+
+// ===== SKENARIO: PILIH 4 LAMPU INDIKATOR TEMA, BERKEDIP GAYA MENYEBAR =====
+// Beda dari efek acak lama (yang nyalain 1 dot random di SEMUA baris tiap
+// 2 detik) -- sekarang cuma 4 baris tema yang dipilih, dan kedipnya
+// dijadwalkan menyebar (delay bertahap) supaya kelihatan seperti kedipan
+// yang merambat dari satu indikator ke indikator berikutnya, terus berulang.
+(function setupHotIndicators(){
+  const items = Array.from(document.querySelectorAll('.monitor-item'));
+  if (items.length < 4) return;
+  const shuffled = items.slice().sort(() => Math.random() - 0.5);
+  const chosen = shuffled.slice(0, 4);
+  chosen.forEach((item, i) => {
+    item.classList.add('hot-indicator');
+    item.style.setProperty('--blink-delay', (i * 0.45) + 's');
+  });
+})();
+
+// ===== POPUP PERBESAR BLOK (tema indikator / google trends) =====
+// Cara kerja: node blok aslinya (lengkap dengan dots/chart yang sudah
+// dirender) DIPINDAH ke dalam popup, bukan diduplikasi -- supaya tidak
+// perlu render ulang & tidak ada id ganda. Saat ditutup, node dikembalikan
+// persis ke posisi & induk semula.
+let expandOriginal = null;
+
+function openExpandBlock(blockId){
+  if (expandOriginal) return; // sudah ada yang terbuka
+  const node = document.getElementById(blockId);
+  const body = document.getElementById('expandModalBody');
+  expandOriginal = { node, parent: node.parentNode, nextSibling: node.nextSibling };
+  body.appendChild(node);
+  document.getElementById('expandOverlay').classList.add('open');
+  // chart Google Trends perlu di-resize manual karena lebar popup beda jauh
+  // dari lebar kolom aslinya
+  setTimeout(() => {
+    Object.values(charts).forEach(c => c && c.resize && c.resize());
+    repositionAllThresholdMarkers();
+  }, 60);
+}
+
+function closeExpandBlock(){
+  if (!expandOriginal) return;
+  const { node, parent, nextSibling } = expandOriginal;
+  if (nextSibling) parent.insertBefore(node, nextSibling);
+  else parent.appendChild(node);
+  expandOriginal = null;
+  document.getElementById('expandOverlay').classList.remove('open');
+  setTimeout(() => {
+    Object.values(charts).forEach(c => c && c.resize && c.resize());
+    repositionAllThresholdMarkers();
+  }, 60);
+}
+
+document.getElementById('monitorExpandBtn').addEventListener('click', () => openExpandBlock('monitorBlock'));
+document.getElementById('trendsExpandBtn').addEventListener('click', () => openExpandBlock('trendsBlock'));
+document.getElementById('expandCloseBtn').addEventListener('click', closeExpandBlock);
+document.getElementById('expandOverlay').addEventListener('click', (e) => {
+  if (e.target.id === 'expandOverlay') closeExpandBlock();
+});
+
+// ===== KEDIP ACAK ALA LAMPU ERROR PADA JUDUL HEADER =====
+// Bukan animasi CSS berulang dengan pola tetap -- tiap siklus benar-benar
+// diacak (jeda nyala & lama redup keduanya random), jalan terus tanpa henti.
+(function flickerLogo(){
+  const el = document.querySelector('.logo');
+  if (!el) return;
+  const baseShadow = '0 0 10px rgba(204, 255, 0, 0.5)';
+
+  function cycle(){
+    const dimOpacity = 0.1 + Math.random() * 0.35;   // seberapa redup
+    const dimDuration = 30 + Math.random() * 130;     // lama redupnya (ms)
+    const nextDelay = 120 + Math.random() * 2600;     // jeda sebelum kedip berikutnya
+
+    el.style.opacity = dimOpacity;
+    el.style.textShadow = 'none';
+
+    setTimeout(() => {
+      el.style.opacity = 1;
+      el.style.textShadow = baseShadow;
+      setTimeout(cycle, nextDelay);
+    }, dimDuration);
+  }
+  cycle();
+})();
+
+
+</script>
+
+</body>
+</html>
